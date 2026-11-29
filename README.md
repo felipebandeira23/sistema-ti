@@ -32,7 +32,7 @@ Ferramentas de helpdesk genéricas costumam tratar todo chamado do mesmo jeito. 
 |---|---|---|
 | 🎫 **Chamados ITSM** | Tipos `INCIDENTE`, `REQUISIÇÃO`, `PROBLEMA`, `MUDANÇA`; status, prioridade, urgência e impacto | `models/ticket.py`, `services/ticket_service.py` |
 | ⏱️ **SLA** | Calendários com feriados, cálculo em **horário útil** e recálculo automático do status a cada **5 min** (Celery Beat) | `services/sla_service.py`, `tasks/check_sla_status.py` |
-| ✅ **Aprovações** | Workflow **multinível** definido no catálogo; aprovação avança de nível, rejeição cancela o chamado; notificação por e-mail | `services/approval_service.py`, `services/approval_notification_service.py` |
+| ✅ **Aprovações** | Workflow **multinível** definido no catálogo; aprovação avança de nível, rejeição cancela o chamado; SLA pausado enquanto aguarda; notificações por e-mail | `services/approval_service.py`, `services/approval_notification_service.py` |
 | 🧩 **CMDB** | Itens de configuração e relacionamentos entre eles | `models/cmdb.py`, `services/cmdb_service.py` |
 | 🛒 **Catálogo de serviços** | Itens solicitáveis com níveis de aprovação | `models/service_catalog.py` |
 | 📚 **Base de conhecimento** | Categorias, artigos e feedback dos leitores | `services/knowledge_service.py` |
@@ -73,15 +73,17 @@ flowchart LR
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Aberto: usuário abre via catálogo
-    Aberto --> AguardandoAprovacao: item exige aprovação
-    AguardandoAprovacao --> AguardandoAprovacao: aprovado no nível N → cria nível N+1
-    AguardandoAprovacao --> EmAtendimento: último nível aprovado
-    AguardandoAprovacao --> Cancelado: rejeitado
-    Aberto --> EmAtendimento: sem aprovação
-    EmAtendimento --> Resolvido
-    Resolvido --> [*]
-    note right of EmAtendimento: SLA medido em horário útil,<br/>descontando feriados do calendário
+    [*] --> NOVO
+    NOVO --> TRIAGEM
+    TRIAGEM --> AGUARDANDO: item do catálogo exige aprovação (SLA pausado)
+    AGUARDANDO --> AGUARDANDO: aprovado no nível N → cria aprovação N+1
+    AGUARDANDO --> EM_ANDAMENTO: último nível aprovado (SLA retomado)
+    AGUARDANDO --> CANCELADO: rejeitado (e-mail ao solicitante)
+    TRIAGEM --> EM_ANDAMENTO: sem aprovação
+    EM_ANDAMENTO --> RESOLVIDO
+    RESOLVIDO --> FECHADO
+    FECHADO --> [*]
+    CANCELADO --> [*]
 ```
 
 ## 🧰 Stack técnica
